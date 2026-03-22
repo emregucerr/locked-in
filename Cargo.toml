@@ -1,0 +1,52 @@
+[workspace]
+members = [
+  "apps/desktop-tauri/src-tauri",
+  "apps/backend",
+  "crates/config",
+  "crates/telemetry",
+  "crates/collector-core",
+  "crates/collector-macos",
+  "crates/storage-sqlite",
+  "crates/export-jsonl",
+]
+#
+# The Tauri host app requires additional platform tooling and code generation that may
+# not be available in all CI/dev environments. Keep `cargo test` focused on the core
+# crates by default; use `cargo test --workspace` to include the app.
+default-members = [
+  "apps/backend",
+  "crates/config",
+  "crates/telemetry",
+  "crates/collector-core",
+  "crates/collector-macos",
+  "crates/storage-sqlite",
+  "crates/export-jsonl",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Ahmet Emre Gucer"]
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1"
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "fs", "io-util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+parking_lot = "0.12"
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "chrono", "uuid", "migrate"] }
+sha2 = "0.10"
+base64 = "0.22"
+directories = "5"
+rand = "0.9"
+
+[patch.crates-io]
+rdev = { path = "vendor/rdev_patched" }

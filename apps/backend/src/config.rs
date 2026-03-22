@@ -1,0 +1,120 @@
+use std::{net::SocketAddr, path::PathBuf, time::Duration};
+
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub http_addr: SocketAddr,
+    pub database_url: String,
+    pub uploads_dir: PathBuf,
+    pub upload_ttl: Duration,
+    pub job_poll_interval: Duration,
+    pub max_upload_bytes: usize,
+
+    pub auth: AuthConfig,
+    pub openrouter: OpenRouterConfig,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuthConfig {
+    pub clerk_issuer: String,
+    pub clerk_jwks_url: String,
+    pub clerk_audience: Option<String>,
+    pub clerk_secret_key: Option<String>,
+    pub dev_auth_bypass: bool,
+    pub dev_user_id: String,
+    pub dev_org_id: String,
+    pub dev_org_role: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct OpenRouterConfig {
+    pub api_key: Option<String>,
+    pub model: String,
+    pub referer: String,
+    pub title: String,
+    pub max_images_per_request: usize,
+}
+
+impl AppConfig {
+    pub fn from_env() -> anyhow::Result<Self> {
+        // Best-effort: load .env for local dev, ignore if missing.
+        let _ = dotenvy::dotenv();
+
+        let http_addr = env_or("HTTP_ADDR", "127.0.0.1:8080").parse()?;
+        let database_url = env_req("DATABASE_URL")?;
+
+        let uploads_dir = absolutize(PathBuf::from(env_or("UPLOADS_DIR", "./.local/uploads")))?;
+        let upload_ttl = Duration::from_secs(env_u64_or("UPLOAD_TTL_SECONDS", 3600)?);
+        let job_poll_interval = Duration::from_millis(env_u64_or("JOB_POLL_INTERVAL_MS", 500)?);
+        let max_upload_bytes = env_usize_or("MAX_UPLOAD_BYTES", 200 * 1024 * 1024)?; // 200MB default
+
+        let auth = AuthConfig {
+            clerk_issuer: env_req("CLERK_ISSUER")?,
+            clerk_jwks_url: env_req("CLERK_JWKS_URL")?,
+            clerk_audience: env_opt("CLERK_AUDIENCE"),
+            clerk_secret_key: env_opt("CLERK_SECRET_KEY"),
+            dev_auth_bypass: env_bool_or("DEV_AUTH_BYPASS", false),
+            dev_user_id: env_or("DEV_USER_ID", "dev_user"),
+            dev_org_id: env_or("DEV_ORG_ID", "dev_org"),
+            dev_org_role: env_or("DEV_ORG_ROLE", "admin"),
+        };
+
+        let openrouter = OpenRouterConfig {
+            api_key: env_opt("OPENROUTER_API_KEY"),
+            model: env_or("OPENROUTER_MODEL", "openai/gpt-5-nano").to_string(),
+            referer: env_or("OPENROUTER_REFERER", "http://localhost").to_string(),
+            title: env_or("OPENROUTER_TITLE", "locked-in-local").to_string(),
+            max_images_per_request: env_usize_or("OPENROUTER_MAX_IMAGES_PER_REQUEST", 50)?,
+        };
+
+        Ok(Self {
+            http_addr,
+            database_url,
+            uploads_dir,
+            upload_ttl,
+            job_poll_interval,
+            max_upload_bytes,
+            auth,
+            openrouter,
+        })
+    }
+}
+
+fn env_req(key: &str) -> anyhow::Result<String> {
+    std::env::var(key).map_err(|_| anyhow::anyhow!("{key} is required"))
+}
+
+fn env_opt(key: &str) -> Option<String> {
+    std::env::var(key).ok().filter(|s| !s.trim().is_empty())
+}
+
+fn env_or(key: &str, default: &str) -> String {
+    env_opt(key).unwrap_or_else(|| default.to_string())
+}
+
+fn env_u64_or(key: &str, default: u64) -> anyhow::Result<u64> {
+    match env_opt(key) {
+        None => Ok(default),
+        Some(v) => Ok(v.parse::<u64>()?),
+    }
+}
+
+fn env_usize_or(key: &str, default: usize) -> anyhow::Result<usize> {
+    match env_opt(key) {
+        None => Ok(default),
+        Some(v) => Ok(v.parse::<usize>()?),
+    }
+}
+
+fn env_bool_or(key: &str, default: bool) -> bool {
+    match env_opt(key) {
+        None => default,
+        Some(v) => matches!(v.as_str(), "1" | "true" | "TRUE" | "yes" | "YES" | "on" | "ON"),
+    }
+}
+
+fn absolutize(p: PathBuf) -> anyhow::Result<PathBuf> {
+    if p.is_absolute() {
+        return Ok(p);
+    }
+    Ok(std::env::current_dir()?.join(p))
+}

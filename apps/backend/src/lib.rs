@@ -1,0 +1,16 @@
+pub mod auth;
+pub mod collector_tokens;
+pub mod config;
+pub mod db;
+pub mod http;
+pub mod jobs;
+pub mod openrouter;
+pub mod productivity;
+pub mod report_jobs;
+pub mod report_markers;
+pub mod report_periods;
+pub mod report_storage;
+pub mod reports;
+pub mod structured_reports;
+pub mod timeline;
+pub mod uploads;

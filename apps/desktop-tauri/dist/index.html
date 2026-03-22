@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Locked In</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="topbar">
+        <div class="topbarBlock">
+          <div class="brand">
+            <div class="logo">LI</div>
+            <div class="brandText">
+              <div class="eyebrow">Desktop control surface</div>
+              <div class="title">Locked In</div>
+            </div>
+          </div>
+          <div class="meta">
+            <div class="metaLabel">Workflow</div>
+            <div class="metaValue">Collector + reporter</div>
+          </div>
+        </div>
+        <div class="topbarBlock topbarBlockRight">
+          <button class="commandTrigger" id="btnCommand" type="button">
+            <span>Command</span>
+            <span class="shortcut">⌘K</span>
+          </button>
+          <div class="pill" id="nowPill">…</div>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="heroCopy">
+          <div class="sectionLabel">Control plane</div>
+          <h1>Fast local telemetry with minimal friction.</h1>
+          <p>
+            Monitor collector health, authenticate the desktop client, and trigger report uploads
+            without leaving the keyboard path.
+          </p>
+        </div>
+        <div class="heroStats">
+          <div class="heroStat">
+            <div class="heroStatLabel">Collector</div>
+            <div class="heroStatValue" id="heroCollector">…</div>
+          </div>
+          <div class="heroStat">
+            <div class="heroStatLabel">Session</div>
+            <div class="heroStatValue" id="heroAuth">…</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="permissionBar hidden" id="permissionBar">
+        <div class="permissionCopy">
+          <div class="sectionLabel">Permissions</div>
+          <div class="permissionTitle" id="permissionTitle">Additional macOS access required</div>
+          <div class="hint" id="permissionHint"></div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="btnGrantPermissions">Grant access</button>
+        </div>
+      </section>
+
+      <section class="panel panelPermissions">
+        <div class="panelHeader">
+          <div>
+            <div class="sectionLabel">Diagnostics</div>
+            <div class="panelTitle">Privacy access</div>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="detailRow">
+            <span class="detailKey">Screen Recording</span>
+            <div class="detailActions">
+              <span class="detailValue" id="screenRecordingStatus">…</span>
+              <button class="btn ghost btnInline" id="btnOpenScreenRecording" type="button">Open settings</button>
+            </div>
+          </div>
+          <div class="detailRow">
+            <span class="detailKey">Accessibility</span>
+            <div class="detailActions">
+              <span class="detailValue" id="accessibilityStatus">…</span>
+              <button class="btn ghost btnInline" id="btnOpenAccessibility" type="button">Open settings</button>
+            </div>
+          </div>
+        </div>
+        <div class="hint subtle">
+          When running via `cargo run`, macOS may attribute permissions to Terminal or iTerm instead of the app window.
+        </div>
+      </section>
+
+      <section class="panel panelDiagnostics">
+        <div class="panelHeader">
+          <div>
+            <div class="sectionLabel">Capture diagnostics</div>
+            <div class="panelTitle">Recent persisted activity</div>
+          </div>
+        </div>
+        <div class="metricGrid">
+          <div class="metricCard">
+            <div class="metricLabel">Latest screenshot</div>
+            <div class="metricValue mono" id="diagLatestScreenshot">…</div>
+          </div>
+          <div class="metricCard">
+            <div class="metricLabel">Latest key event</div>
+            <div class="metricValue mono" id="diagLatestKeyEvent">…</div>
+          </div>
+          <div class="metricCard">
+            <div class="metricLabel">Latest typing segment</div>
+            <div class="metricValue mono" id="diagLatestTyping">…</div>
+          </div>
+          <div class="metricCard">
+            <div class="metricLabel">Persisted totals</div>
+            <div class="metricValue mono" id="diagTotals">…</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="board">
+        <section class="panel panelCollector">
+          <div class="panelHeader">
+            <div>
+              <div class="sectionLabel">Collector</div>
+              <div class="panelTitle">Capture pipeline</div>
+            </div>
+            <div class="badgeRow">
+              <div class="badge" id="collectorBadge">…</div>
+              <div class="badge muted" id="pausedBadge">…</div>
+            </div>
+          </div>
+          <div class="metricGrid">
+            <div class="metricCard">
+              <div class="metricLabel">Last capture</div>
+              <div class="metricValue mono" id="cLast">…</div>
+            </div>
+            <div class="metricCard">
+              <div class="metricLabel">Queue depth</div>
+              <div class="metricValue mono" id="cQueue">…</div>
+            </div>
+            <div class="metricCard">
+              <div class="metricLabel">Dropped events</div>
+              <div class="metricValue mono" id="cDropped">…</div>
+            </div>
+            <div class="metricCard">
+              <div class="metricLabel">State</div>
+              <div class="metricValue" id="cRunning">…</div>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn" id="btnPause">Pause <span class="shortcut">P</span></button>
+            <button class="btn" id="btnResume">Resume <span class="shortcut">R</span></button>
+            <button class="btn ghost" id="btnRefresh">Refresh <span class="shortcut">G</span></button>
+          </div>
+        </section>
+
+        <div class="sideStack">
+          <section class="panel panelAuth">
+            <div class="panelHeader">
+              <div>
+                <div class="sectionLabel">Auth</div>
+                <div class="panelTitle">Session state</div>
+              </div>
+              <div class="badge" id="authBadge">…</div>
+            </div>
+            <div class="stack">
+              <div class="detailRow">
+                <span class="detailKey">Signed in</span>
+                <span class="detailValue" id="authSignedIn">…</span>
+              </div>
+              <div class="detailRow">
+                <span class="detailKey">Store</span>
+                <span class="detailValue mono" id="authExp">…</span>
+              </div>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btnSignIn">Sign in <span class="shortcut">S</span></button>
+              <button class="btn" id="btnSignOut">Sign out <span class="shortcut">O</span></button>
+            </div>
+            <div class="hint" id="authHint"></div>
+          </section>
+
+          <section class="panel panelReporter">
+            <div class="panelHeader">
+              <div>
+                <div class="sectionLabel">Reporter</div>
+                <div class="panelTitle">Completed window uploads</div>
+              </div>
+            </div>
+            <div class="reportCopy">
+              Uploads the latest completed interval every 15 minutes and removes only the successfully
+              reported data for that interval.
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btnUploadNow">Upload now <span class="shortcut">U</span></button>
+            </div>
+            <div class="hint subtle" id="reporterHint">
+              If uploads do not happen, make sure you are signed in.
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <div class="errorBar" id="errBox"></div>
+      </footer>
+
+      <div class="commandPalette hidden" id="commandPalette" aria-hidden="true">
+        <div class="commandBackdrop" id="commandBackdrop"></div>
+        <div class="commandDialog" role="dialog" aria-modal="true" aria-labelledby="commandTitle">
+          <div class="commandHeader">
+            <div>
+              <div class="sectionLabel">Command menu</div>
+              <div class="panelTitle" id="commandTitle">Quick actions</div>
+            </div>
+            <button class="iconBtn" id="btnCloseCommand" type="button">Esc</button>
+          </div>
+          <div class="commandList">
+            <button class="commandItem" data-command="sign-in" type="button">
+              <span>Sign in</span>
+              <span class="shortcut">S</span>
+            </button>
+            <button class="commandItem" data-command="sign-out" type="button">
+              <span>Sign out</span>
+              <span class="shortcut">O</span>
+            </button>
+            <button class="commandItem" data-command="pause" type="button">
+              <span>Pause collector</span>
+              <span class="shortcut">P</span>
+            </button>
+            <button class="commandItem" data-command="resume" type="button">
+              <span>Resume collector</span>
+              <span class="shortcut">R</span>
+            </button>
+            <button class="commandItem" data-command="refresh" type="button">
+              <span>Refresh state</span>
+              <span class="shortcut">G</span>
+            </button>
+            <button class="commandItem" data-command="upload" type="button">
+              <span>Upload now</span>
+              <span class="shortcut">U</span>
+            </button>
+            <button class="commandItem" data-command="permissions" type="button">
+              <span>Grant permissions</span>
+              <span class="shortcut">A</span>
+            </button>
+            <button class="commandItem" data-command="open-screen-recording" type="button">
+              <span>Open Screen Recording settings</span>
+              <span class="shortcut">1</span>
+            </button>
+            <button class="commandItem" data-command="open-accessibility" type="button">
+              <span>Open Accessibility settings</span>
+              <span class="shortcut">2</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
