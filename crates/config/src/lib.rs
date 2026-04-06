@@ -91,15 +91,14 @@ impl Default for AppConfig {
             data_dir: base,
             screenshots_dir: screenshots,
             db_path,
-            // Default to less frequent captures; can be adjusted in code/config later if needed.
-            screenshot_interval: Duration::minutes(3),
+            screenshot_interval: Duration::seconds(30),
             retention_days: 30,
             queue_max_depth: 10_000,
             jpeg_quality: 80,
             backend_base_url: "http://localhost:8080".to_string(),
             // `apps/web` runs on 3001 by default in this repo.
             web_base_url: "http://localhost:3001".to_string(),
-            report_interval_minutes: 15,
+            report_interval_minutes: 1,
             report_grace_seconds: 5,
             clerk_token_template: None,
         }

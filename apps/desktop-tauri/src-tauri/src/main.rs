@@ -222,9 +222,11 @@ async fn trigger_report_now(
         )
     };
 
-    let _guard = report_lock.lock().await;
+    let _guard = report_lock.try_lock().map_err(|_| {
+        "Upload already in progress (background loop is running). Try again in a moment.".to_string()
+    })?;
     let client = reqwest::Client::builder()
-        .timeout(StdDuration::from_secs(120))
+        .timeout(StdDuration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
 
@@ -1273,20 +1275,11 @@ async fn upload_window(
 
     // For completed-window uploads, after the backend has accepted the payload we can delete the
     // temp artifacts immediately. The actual screenshots + DB rows are deleted only when the job
-    // succeeds.
+    // succeeds. Don't block on polling here — the background reporter_loop will pick it up.
     let _ = tokio::fs::remove_file(&jsonl_path).await;
     let _ = tokio::fs::remove_file(&zip_path).await;
 
-    poll_job_until_done(
-        sink,
-        cfg,
-        auth,
-        client,
-        window_start,
-        window_end,
-        &accepted.job_id,
-    )
-    .await
+    Ok(UploadOutcome::Queued { job_id: accepted.job_id })
 }
 
 async fn poll_job_until_done(

@@ -6,9 +6,11 @@ use std::{
 
 use chrono::Utc;
 use locked_in_backend::{
+    activity,
     config::AppConfig,
-    db, jobs, openrouter,
-    structured_reports::{fallback_log_analysis, parse_log_analysis_xml},
+    db, jobs,
+    log_analysis::{fallback_log_analysis, parse_log_analysis_xml},
+    openrouter,
     timeline, uploads,
 };
 use sqlx::PgPool;
@@ -26,6 +28,7 @@ async fn main() -> anyhow::Result<()> {
     let pool = db::connect_and_migrate(&cfg.database_url).await?;
 
     tokio::fs::create_dir_all(&cfg.uploads_dir).await?;
+    tokio::fs::create_dir_all(&cfg.activity_assets_dir).await?;
 
     let disable_llm = std::env::var("WORKER_DISABLE_LLM")
         .ok()
@@ -48,6 +51,9 @@ async fn main() -> anyhow::Result<()> {
         if let Err(err) = cleanup_expired_payloads(&pool, &cfg.uploads_dir, cfg.upload_ttl).await {
             warn!("cleanup failed: {err}");
         }
+        if let Err(err) = activity::cleanup_expired_assets(&pool, &cfg).await {
+            warn!("activity asset cleanup failed: {err}");
+        }
 
         match jobs::claim_next_job(&pool).await {
             Ok(None) => {
@@ -56,7 +62,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(Some(job)) => {
                 let job_id = job.id;
                 info!("claimed job {job_id}");
-                if let Err(err) = process_job(&pool, &cfg.uploads_dir, llm.as_ref(), &job).await {
+                if let Err(err) = process_job(&pool, &cfg, llm.as_ref(), &job).await {
                     error!("job {job_id} failed: {err}");
                     let _ = jobs::mark_job_failed(&pool, job_id, &err.to_string()).await;
                 }
@@ -71,7 +77,7 @@ async fn main() -> anyhow::Result<()> {
 
 async fn process_job(
     pool: &PgPool,
-    uploads_root: &Path,
+    cfg: &AppConfig,
     llm: Option<&openrouter::OpenRouterClient>,
     job: &jobs::Job,
 ) -> anyhow::Result<()> {
@@ -264,6 +270,9 @@ async fn process_job(
     } else {
         serde_json::to_value(fallback_log_analysis(&final_summary, &timeline_json))?
     };
+
+    activity::persist_activity_window(pool, cfg, job, &parsed, &zip_path, &final_summary).await?;
+
     jobs::insert_log_entry(
         pool,
         log_entry_id,
@@ -281,31 +290,19 @@ async fn process_job(
 
     jobs::mark_job_succeeded(pool, job.id, log_entry_id).await?;
 
-    // Best-effort: enqueue report updates. This must never fail the ingest job.
-    if let Err(err) = locked_in_backend::report_jobs::enqueue_daily_for_log_entry(
-        pool,
-        &job.org_id,
-        &job.user_id,
-        job.window_start,
-    )
-    .await
-    {
-        warn!("failed enqueueing daily report job: {err}");
-    }
-
     // Delete payload immediately on success, and mark as deleted in DB.
     uploads::delete_dir_if_exists(&upload_dir).await;
     jobs::mark_payload_deleted(pool, job.id).await?;
 
     // Extra safety: do not leave empty job/ dirs around.
-    let _ = tokio::fs::create_dir_all(uploads_root.join("job")).await;
+    let _ = tokio::fs::create_dir_all(cfg.uploads_dir.join("job")).await;
 
     info!("job {} succeeded log_entry={}", job.id, log_entry_id);
     Ok(())
 }
 
 fn log_analysis_system_prompt() -> &'static str {
-    "You convert a 15-minute activity summary into XML.\n\
+    "You convert an activity-window summary into XML.\n\
 Return XML only in this exact shape:\n\
 <analysis>\n\
   <title>...</title>\n\

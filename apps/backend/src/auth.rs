@@ -32,6 +32,18 @@ impl OrgRole {
             _ => None,
         }
     }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Member => "member",
+        }
+    }
+
+    /// Returns true if this role can view other users' data (admin only).
+    pub fn can_view_others(&self) -> bool {
+        matches!(self, Self::Admin)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -39,6 +51,7 @@ pub struct AuthContext {
     pub user_id: String,
     pub org_id: String,
     pub org_role: OrgRole,
+    pub display_name: Option<String>,
     pub authn_at: DateTime<Utc>,
 }
 
@@ -102,14 +115,26 @@ struct JwkKey {
     use_: Option<String>,
 }
 
+/// Clerk v2 nests org data under "o" with shortened keys.
+#[derive(Debug, Deserialize)]
+struct ClerkOrgClaims {
+    id: Option<String>,
+    rol: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 struct ClerkClaims {
     sub: String,
+    // v1 format (top-level)
     org_id: Option<String>,
     org_role: Option<String>,
+    // v2 format (nested)
+    o: Option<ClerkOrgClaims>,
     aud: Option<serde_json::Value>,
     iss: Option<String>,
     exp: Option<u64>,
+    first_name: Option<String>,
+    last_name: Option<String>,
 }
 
 pub async fn auth_middleware(
@@ -119,7 +144,6 @@ pub async fn auth_middleware(
 ) -> Result<Response, StatusCode> {
     let token = match bearer_token(req.headers()) {
         Some(token) => token,
-        None if state.auth.cfg().dev_auth_bypass => return inject_dev_auth(&state, req, next).await,
         None => return Err(StatusCode::UNAUTHORIZED),
     };
 
@@ -138,6 +162,7 @@ pub async fn auth_middleware(
             user_id: rec.user_id,
             org_id: rec.org_id,
             org_role,
+            display_name: None,
             authn_at: Utc::now(),
         };
         req.extensions_mut().insert(ctx);
@@ -146,30 +171,44 @@ pub async fn auth_middleware(
         return Ok(next.run(req).await);
     }
 
+    // Debug: log the JWT payload to see what claims are present
+    if let Some(payload) = token.split('.').nth(1) {
+        use base64::Engine;
+        if let Ok(decoded) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload) {
+            if let Ok(json) = String::from_utf8(decoded) {
+                debug!("JWT payload: {json}");
+            }
+        }
+    }
+
     let ctx = match verify_clerk_jwt(&state.auth, &token).await {
         Ok(ctx) => ctx,
-        Err(_) if state.auth.cfg().dev_auth_bypass => {
-            return Ok(inject_dev_auth(&state, req, next).await?);
+        Err(e) => {
+            warn!("JWT verification failed: {e:#}");
+            return Err(StatusCode::UNAUTHORIZED);
         }
-        Err(_) => return Err(StatusCode::UNAUTHORIZED),
     };
-    req.extensions_mut().insert(ctx);
-    req.extensions_mut().insert(AuthKind::ClerkJwt);
-    Ok(next.run(req).await)
-}
 
-async fn inject_dev_auth(
-    state: &AuthMiddlewareState,
-    mut req: Request<Body>,
-    next: Next,
-) -> Result<Response, StatusCode> {
-    let org_role = OrgRole::parse(&state.auth.cfg().dev_org_role).ok_or(StatusCode::UNAUTHORIZED)?;
-    let ctx = AuthContext {
-        user_id: state.auth.cfg().dev_user_id.clone(),
-        org_id: state.auth.cfg().dev_org_id.clone(),
-        org_role,
-        authn_at: Utc::now(),
-    };
+    // Cache display name from JWT into user_profiles (fire-and-forget).
+    if let Some(ref name) = ctx.display_name {
+        let pool = state.pool.clone();
+        let org_id = ctx.org_id.clone();
+        let user_id = ctx.user_id.clone();
+        let name = name.clone();
+        tokio::spawn(async move {
+            let _ = sqlx::query(
+                r#"INSERT INTO user_profiles (org_id, user_id, display_name, updated_at)
+                   VALUES ($1, $2, $3, now())
+                   ON CONFLICT (org_id, user_id) DO UPDATE SET display_name = $3, updated_at = now()"#,
+            )
+            .bind(&org_id)
+            .bind(&user_id)
+            .bind(&name)
+            .execute(&pool)
+            .await;
+        });
+    }
+
     req.extensions_mut().insert(ctx);
     req.extensions_mut().insert(AuthKind::ClerkJwt);
     Ok(next.run(req).await)
@@ -211,18 +250,29 @@ async fn verify_clerk_jwt(state: &AuthState, token: &str) -> anyhow::Result<Auth
         }
     }
 
+    // Support both v1 (top-level org_id/org_role) and v2 (nested o.id/o.rol)
     let org_id = claims
         .org_id
+        .or_else(|| claims.o.as_ref().and_then(|o| o.id.clone()))
         .ok_or_else(|| anyhow::anyhow!("missing org_id in JWT (configure Clerk token template)"))?;
     let org_role_raw = claims
         .org_role
+        .or_else(|| claims.o.as_ref().and_then(|o| o.rol.clone()))
         .ok_or_else(|| anyhow::anyhow!("missing org_role in JWT (configure Clerk token template)"))?;
     let org_role = OrgRole::parse(&org_role_raw).ok_or_else(|| anyhow::anyhow!("invalid org_role"))?;
+
+    let display_name = [claims.first_name.as_deref(), claims.last_name.as_deref()]
+        .iter()
+        .filter_map(|s| *s)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let display_name = if display_name.is_empty() { None } else { Some(display_name) };
 
     Ok(AuthContext {
         user_id: claims.sub,
         org_id,
         org_role,
+        display_name,
         authn_at: Utc::now(),
     })
 }

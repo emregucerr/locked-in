@@ -23,6 +23,7 @@ async fn main() -> anyhow::Result<()> {
     let api_state = ApiState {
         cfg: Arc::clone(&cfg),
         pool,
+        http: reqwest::Client::new(),
     };
 
     let app = http::router(api_state, auth_state);

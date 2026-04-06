@@ -257,7 +257,7 @@ pub fn build_timeline(window_start: DateTime<Utc>, window_end: DateTime<Utc>, pa
 
 pub fn timeline_to_prompt_text(t: &Timeline) -> String {
     let mut s = String::new();
-    s.push_str("You are summarizing a user's desktop activity for a 15-minute window.\n");
+    s.push_str("You are summarizing a user's desktop activity for the provided activity window.\n");
     s.push_str("Avoid guessing private content. Describe observable actions and likely task intent.\n\n");
 
     s.push_str(&format!(

@@ -2,6 +2,38 @@ use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use sqlx::PgPool;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportType {
+    Daily,
+    Weekly,
+    Monthly,
+    Quarterly,
+    Yearly,
+}
+
+impl ReportType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ReportType::Daily => "daily",
+            ReportType::Weekly => "weekly",
+            ReportType::Monthly => "monthly",
+            ReportType::Quarterly => "quarterly",
+            ReportType::Yearly => "yearly",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "daily" => Some(Self::Daily),
+            "weekly" => Some(Self::Weekly),
+            "monthly" => Some(Self::Monthly),
+            "quarterly" => Some(Self::Quarterly),
+            "yearly" => Some(Self::Yearly),
+            _ => None,
+        }
+    }
+}
+
 pub async fn get_user_tz(pool: &PgPool, org_id: &str, user_id: &str) -> Tz {
     let row: Option<(String,)> = sqlx::query_as(
         r#"

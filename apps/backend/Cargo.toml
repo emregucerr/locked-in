@@ -21,16 +21,19 @@ uuid.workspace = true
 rand.workspace = true
 sha2.workspace = true
 
-axum = { version = "0.8", features = ["macros", "multipart"] }
+async-stream = "0.3"
+axum = { version = "0.8", features = ["macros", "multipart", "ws"] }
 bytes = "1"
 dotenvy = "0.15"
 futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 jsonwebtoken = "9"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 roxmltree = "0.20"
 sqlx = { workspace = true, features = ["postgres", "json"] }
 tower = "0.5"
 tower-http = { version = "0.6", features = ["cors", "limit", "trace"] }
+tokio-stream = "0.1"
 zip = "2"
 
 # Reuse the desktop exporter JSONL schema for ingest.
@@ -47,10 +50,3 @@ path = "src/bin/api.rs"
 name = "locked-in-worker"
 path = "src/bin/worker.rs"
 
-[[bin]]
-name = "locked-in-report-worker"
-path = "src/bin/report_worker.rs"
-
-[[bin]]
-name = "locked-in-report-backfill"
-path = "src/bin/report_backfill.rs"

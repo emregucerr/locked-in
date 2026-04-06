@@ -196,7 +196,7 @@ function wireButtons() {
   $("btnSignOut").addEventListener("click", () => runAction("sign-out").catch(showError));
   $("btnUploadNow").addEventListener("click", () => runAction("upload").catch((e) => {
     showError(e);
-    setText("reporterHint", "Upload failed.");
+    setText("reporterHint", String(e).includes("already in progress") ? "Upload busy — try again shortly." : "Upload failed.");
   }));
   $("btnGrantPermissions").addEventListener("click", () => runAction("permissions").catch(showError));
   $("btnOpenScreenRecording").addEventListener("click", () => runAction("open-screen-recording").catch(showError));

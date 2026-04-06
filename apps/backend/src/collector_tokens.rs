@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::auth::{AuthContext, OrgRole};
+use crate::auth::AuthContext;
 
 #[derive(Debug, Clone)]
 pub struct InsertedCollectorToken {
@@ -45,10 +45,7 @@ pub async fn insert_collector_token(
     let raw = generate_raw_token();
     let token_hash = hash_token_hex(&raw);
 
-    let org_role = match ctx.org_role {
-        OrgRole::Admin => "admin",
-        OrgRole::Member => "member",
-    };
+    let org_role = ctx.org_role.as_str();
 
     sqlx::query(
         r#"

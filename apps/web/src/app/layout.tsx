@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import {
   ClerkProvider,
   SignedIn,
@@ -7,9 +8,11 @@ import {
 import AppChrome from "@/app/_components/AppChrome";
 import "./globals.css";
 
+const inter = Inter({ subsets: ["latin"] });
+
 export const metadata: Metadata = {
-  title: "Locked In Productivity Tracker",
-  description: "Operational productivity dashboard for stored reports and raw activity logs"
+  title: "Tangerine",
+  description: "Real-time visibility into how your team works. AI-generated dashboards, no status meetings."
 };
 
 export default function RootLayout({
@@ -20,13 +23,13 @@ export default function RootLayout({
   return (
     <ClerkProvider>
       <html lang="en">
-        <body>
-          <div className="container">
+        <body className={inter.className}>
+          <div className="app-shell">
             <SignedIn>
-              <AppChrome>{children}</AppChrome>
+              <AppChrome />
             </SignedIn>
             <SignedOut>
-              <div className="app-shell-signedout">{children}</div>
+              {children}
             </SignedOut>
           </div>
         </body>

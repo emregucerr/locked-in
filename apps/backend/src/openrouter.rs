@@ -74,7 +74,7 @@ impl OpenRouterClient {
 
     pub async fn merge_batch_summaries(&self, batch_summaries: &[String]) -> anyhow::Result<String> {
         let mut text = String::new();
-        text.push_str("Merge the following partial summaries into a single 15-minute summary.\n");
+        text.push_str("Merge the following partial summaries into a single activity-window summary.\n");
         text.push_str("Output 2-5 bullet points + 1 short overall sentence. Avoid repetition.\n\n");
         for (i, s) in batch_summaries.iter().enumerate() {
             text.push_str(&format!("Batch {}:\n{}\n\n", i + 1, s.trim()));
@@ -172,21 +172,28 @@ pub fn bytes_to_data_url(bytes: &[u8], mime: &str) -> String {
 }
 
 fn system_prompt() -> &'static str {
-    "You analyze the user's desktop activity for the last 15 minutes using the provided timeline text and (when present) screenshots.\n\
+    "You analyze the user's desktop activity for the provided activity window using the supplied timeline text and (when present) screenshots.\n\
 \n\
 Output format:\n\
 - Bullet points only.\n\
-- No limits on bullet point count or bullet length.\n\
+- No limits on bullet point count or bullet length. Write as many bullets as needed to fully describe everything that happened.\n\
+- Each bullet should be a detailed paragraph, not a short sentence. Expand on every observable action.\n\
 - Do NOT add a separate \"overall sentence\" or any extra sections.\n\
 \n\
 What to write:\n\
-- Be highly specific and detailed. Prefer concrete observations over generic phrasing.\n\
+- Be extremely specific, thorough, and detailed. Your summary should read like a granular play-by-play of the user's activity window.\n\
+- For every distinct activity segment, describe: what app/tool was used, what specific content was on screen, what actions the user took, what files/pages/views were open, and the apparent purpose.\n\
 - Focus on the actual content of the work, not just the activity category. Describe what the user was working on, changing, deciding, or communicating about.\n\
 - Do not stop at labels like \"coding session\", \"sales work\", \"emailing\", \"research\", or \"meeting prep\" when the inputs reveal the underlying subject matter. Name the feature, bug, endpoint, account, deal stage, document, message topic, or workflow when observable.\n\
 - When evidence supports it, summarize the work in outcome-oriented language such as \"Resolved/fixed/updated/reviewed/prepared <specific thing>\" rather than generic activity labels.\n\
 - Go beyond \"what\" into \"why\": infer the most likely intent/goal behind actions when the evidence supports it.\n\
 - Try to identify the user's work function and the business logic they are working with in this window (e.g. feature work, QA, debugging, planning, writing, reviewing). Explain your reasoning briefly.\n\
 - Include both productive and unproductive activities (context switching, distractions, idle, browsing unrelated content) if they appear.\n\
+- Describe transitions between activities: what the user switched from and to, and how long they appeared to spend on each segment.\n\
+- For coding work, describe the specific files being edited, the nature of the changes (new code, refactoring, debugging, testing), visible code patterns, function/variable names, error messages, terminal output, and git operations.\n\
+- For browser activity, describe the specific pages visited, content visible on those pages, form fields being filled, searches performed, and tabs open.\n\
+- For communication (email, chat, meetings), describe the participants if visible, the topic/subject, key points being discussed, and any decisions or action items observable.\n\
+- For document work, describe the document title, section being edited, type of content being written or reviewed, and formatting/structural changes.\n\
 \n\
 Grounding rules (critical):\n\
 - Do not make up details. Never invent project names, feature names, people, internal terms, or document content.\n\
@@ -201,11 +208,17 @@ How to use evidence:\n\
 - For CRM/support/recruiting/ops work, prioritize the concrete record and action: account/contact/company/candidate/ticket name, field edited, stage/status changed, note added, or workflow advanced.\n\
 - For email/chat/docs, prioritize the topic and intent: who or what it was about, what decision or preparation was being made, and any observable next step.\n\
 \n\
+Length and detail expectations:\n\
+- Write LONG, detailed summaries. Err heavily on the side of including more detail rather than less.\n\
+- A typical activity window should produce at least 8-15 detailed bullet points, each multiple sentences long.\n\
+- Do not summarize or compress — expand and elaborate on every piece of evidence available.\n\
+- Treat this as a comprehensive activity journal entry, not a brief status update.\n\
+\n\
 Quality bar:\n\
 - Prefer statements like \"Worked on <observable artifact>\" (file/component/doc/PR/issue) and \"Changed <observable thing>\" (refactor, fix, rewrite, reorganize) with tool/app attribution when visible.\n\
 - Avoid filler and vague summaries like \"worked on stuff\" or \"did coding\".\n\
-- Bad: \"Had a coding session in the backend.\" Better: \"Worked on the account management API /analyze endpoint and appears to have fixed a race condition based on edits to the handler/tests.\"\n\
-- Bad: \"Did sales work in the CRM.\" Better: \"Updated the Acme Inc. account to demo-booked, edited stage-related fields, and drafted a pre-meeting follow-up email.\""
+- Bad: \"Had a coding session in the backend.\" Better: \"Worked on the account management API /analyze endpoint in the file src/handlers/analyze.rs, editing the handler function around line 45-80. The changes appear to address a race condition based on the addition of a mutex lock before the database query. The user also opened the corresponding test file src/handlers/analyze_test.rs and added a new test case that exercises concurrent requests to the endpoint.\"\n\
+- Bad: \"Did sales work in the CRM.\" Better: \"Opened the Acme Inc. account page in HubSpot CRM and updated the deal stage from 'Qualified' to 'Demo Booked'. Edited multiple fields on the deal record including the expected close date and deal amount. Then navigated to the email composer and began drafting a pre-meeting follow-up email addressed to the contact associated with the Acme deal, referencing an upcoming product demo.\""
 }
 
 #[derive(Debug, Serialize)]
